@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Image Upscaler</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #d946ef 100%);
+        }
+        
+        .slider-container {
+            position: relative;
+            width: 100%;
+            height: 500px;
+            overflow: hidden;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        
+        .slider-handle {
+            position: absolute;
+            width: 4px;
+            height: 100%;
+            background-color: white;
+            left: 50%;
+            transform: translateX(-50%);
+            cursor: ew-resize;
+            z-index: 10;
+        }
+        
+        .slider-handle::after {
+            content: '';
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background-color: white;
+            border-radius: 50%;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        
+        .slider-image {
+            position: absolute;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background-color: #f1f5f9;
+        }
+        
+        .slider-before {
+            width: 50%;
+            z-index: 2;
+        }
+        
+        .slider-after {
+            z-index: 1;
+        }
+        
+        .file-upload {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            border: 2px dashed #cbd5e1;
+            border-radius: 0.75rem;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            background-color: #f8fafc;
+        }
+        
+        .file-upload:hover {
+            border-color: #8b5cf6;
+            background-color: #f5f3ff;
+        }
+        
+        .file-upload.active {
+            border-color: #8b5cf6;
+            background-color: #ede9fe;
+        }
+        
+        .slider-thumb::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #8b5cf6;
+            cursor: pointer;
+        }
+        
+        .slider-thumb::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #8b5cf6;
+            cursor: pointer;
+        }
+        
+        .processing-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            color: white;
+        }
+        
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #8b5cf6;
+            animation: spin 1s ease-in-out infinite;
+            margin-bottom: 1rem;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .tooltip {
+            position: relative;
+        }
+        
+        .tooltip:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
+        }
+        
+        .tooltip-text {
+            visibility: hidden;
+            width: 200px;
+            background-color: #1e293b;
+            color: #fff;
+            text-align: center;
+            border-radius: 6px;
+            padding: 5px;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 0.875rem;
+        }
+        
+        .tooltip-text::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: #1e293b transparent transparent transparent;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+    <div class="gradient-bg py-12 px-4 sm:px-6 lg:px-8">
+        <div class="max-w-7xl mx-auto">
+            <div class="text-center">
+                <h1 class="text-4xl font-bold text-white mb-2">AI Image Upscaler</h1>
+                <p class="text-xl text-indigo-100 mb-6">Enhance your images with advanced AI technology</p>
+                <div class="flex justify-center space-x-4">
+                    <a href="https://github.com/philz1337x/clarity-upscaler" target="_blank" class="px-4 py-2 bg-white bg-opacity-20 rounded-md text-white hover:bg-opacity-30 transition">
+                        <i class="fab fa-github mr-2"></i> philz1337x
+                    </a>
+                    <a href="https://github.com/BatouResearch/controlnet-tile-upscale" target="_blank" class="px-4 py-2 bg-white bg-opacity-20 rounded-md text-white hover:bg-opacity-30 transition">
+                        <i class="fab fa-github mr-2"></i> Pau-Lozano
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
+        <div class="bg-white rounded-xl shadow-xl overflow-hidden">
+            <div class="p-6 md:p-8">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Upload Section -->
+                    <div>
+                        <div class="mb-6">
+                            <h2 class="text-2xl font-semibold text-gray-800 mb-2">Upload Image</h2>
+                            <p class="text-gray-600">Select an image to enhance with our AI upscaler</p>
+                        </div>
+                        
+                        <div id="upload-container" class="file-upload mb-6">
+                            <input type="file" id="file-input" class="hidden" accept="image/*">
+                            <div class="text-center">
+                                <i class="fas fa-cloud-upload-alt text-4xl text-indigo-500 mb-3"></i>
+                                <p class="text-gray-600 mb-1">Drag & drop your image here or click to browse</p>
+                                <p class="text-sm text-gray-500">Supports JPG, PNG (Max 10MB)</p>
+                            </div>
+                        </div>
+                        
+                        <div id="preview-container" class="hidden mb-6">
+                            <h3 class="text-lg font-medium text-gray-800 mb-3">Image Preview</h3>
+                            <div class="relative">
+                                <img id="image-preview" class="w-full h-auto rounded-lg border border-gray-200">
+                                <button id="remove-image" class="absolute top-2 right-2 bg-red-500 text-white p-2 rounded-full hover:bg-red-600 transition">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-6">
+                            <button id="process-btn" class="w-full gradient-bg text-white py-3 px-6 rounded-lg font-medium hover:opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                                <i class="fas fa-magic mr-2"></i> Enhance Image
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Result Section -->
+                    <div>
+                        <div class="mb-6">
+                            <h2 class="text-2xl font-semibold text-gray-800 mb-2">Result</h2>
+                            <p class="text-gray-600">Compare before and after enhancement</p>
+                        </div>
+                        
+                        <div id="result-container" class="hidden">
+                            <div class="slider-container">
+                                <img id="before-image" class="slider-image slider-before">
+                                <img id="after-image" class="slider-image slider-after">
+                                <div class="slider-handle"></div>
+                            </div>
+                            
+                            <div class="flex justify-between items-center mt-4">
+                                <span class="text-sm font-medium text-gray-700">Original</span>
+                                <span class="text-sm font-medium text-gray-700">Enhanced</span>
+                            </div>
+                            
+                            <div class="mt-6">
+                                <h3 class="text-lg font-medium text-gray-800 mb-3">Download Options</h3>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <button id="download-original" class="bg-gray-100 text-gray-800 py-2 px-4 rounded-lg font-medium hover:bg-gray-200 transition">
+                                        <i class="fas fa-download mr-2"></i> Original
+                                    </button>
+                                    <button id="download-enhanced" class="gradient-bg text-white py-2 px-4 rounded-lg font-medium hover:opacity-90 transition">
+                                        <i class="fas fa-download mr-2"></i> Enhanced
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div id="empty-state" class="flex flex-col items-center justify-center py-12">
+                            <i class="fas fa-image text-4xl text-gray-300 mb-4"></i>
+                            <p class="text-gray-500">Your enhanced image will appear here</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Advanced Options -->
+                <div class="mt-12">
+                    <div class="border border-gray-200 rounded-lg overflow-hidden">
+                        <button id="toggle-options" class="w-full flex justify-between items-center p-4 bg-gray-50 hover:bg-gray-100 transition">
+                            <h3 class="text-lg font-medium text-gray-800">Advanced Options</h3>
+                            <i class="fas fa-chevron-down transition-transform duration-200"></i>
+                        </button>
+                        
+                        <div id="advanced-options" class="hidden p-6 border-t border-gray-200">
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                                <div>
+                                    <label for="resolution" class="block text-sm font-medium text-gray-700 mb-1">
+                                        Resolution
+                                        <span class="tooltip">
+                                            <i class="fas fa-info-circle text-gray-400 ml-1"></i>
+                                            <span class="tooltip-text">Higher resolution produces better quality but takes longer to process</span>
+                                        </span>
+                                    </label>
+                                    <select id="resolution" class="w-full border border-gray-300 rounded-md py-2 px-3 focus:ring-indigo-500 focus:border-indigo-500">
+                                        <option value="512">512px</option>
+                                        <option value="768">768px</option>
+                                        <option value="1024">1024px</option>
+                                        <option value="1536">1536px</option>
+                                        <option value="2048">2048px</option>
+                                    </select>
+                                </div>
+                                
+                                <div>
+                                    <label for="strength" class="block text-sm font-medium text-gray-700 mb-1">
+                                        Enhancement Strength
+                                        <span class="tooltip">
+                                            <i class="fas fa-info-circle text-gray-400 ml-1"></i>
+                                            <span class="tooltip-text">Controls how much the AI modifies your original image</span>
+                                        </span>
+                                    </label>
+                                    <input type="range" id="strength" min="0" max="1" step="0.01" value="0.4" class="w-full slider-thumb">
+                                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                                        <span>Subtle</span>
+                                        <span>Strong</span>
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <label for="hdr" class="block text-sm font-medium text-gray-700 mb-1">
+                                        HDR Effect
+                                        <span class="tooltip">
+                                            <i class="fas fa-info-circle text-gray-400 ml-1"></i>
+                                            <span class="tooltip-text">Adds high dynamic range effect to your image</span>
+                                        </span>
+                                    </label>
+                                    <input type="range" id="hdr" min="0" max="1" step="0.1" value="0" class="w-full slider-thumb">
+                                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                                        <span>Off</span>
+                                        <span>Max</span>
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <label for="steps" class="block text-sm font-medium text-gray-700 mb-1">
+                                        Processing Steps
+                                        <span class="tooltip">
+                                            <i class="fas fa-info-circle text-gray-400 ml-1"></i>
+                                            <span class="tooltip-text">More steps can improve quality but increase processing time</span>
+                                        </span>
+                                    </label>
+                                    <input type="range" id="steps" min="1" max="50" step="1" value="20" class="w-full slider-thumb">
+                                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                                        <span>Fast</span>
+                                        <span>Quality</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Processing Overlay -->
+    <div id="processing-overlay" class="processing-overlay hidden">
+        <div class="spinner"></div>
+        <h3 class="text-xl font-medium mb-2">Processing Your Image</h3>
+        <p class="text-gray-300">This may take a few moments...</p>
+        <div class="w-full max-w-md bg-gray-800 rounded-full h-2.5 mt-4">
+            <div id="progress-bar" class="gradient-bg h-2.5 rounded-full" style="width: 0%"></div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // DOM Elements
+            const uploadContainer = document.getElementById('upload-container');
+            const fileInput = document.getElementById('file-input');
+            const previewContainer = document.getElementById('preview-container');
+            const imagePreview = document.getElementById('image-preview');
+            const removeImageBtn = document.getElementById('remove-image');
+            const processBtn = document.getElementById('process-btn');
+            const resultContainer = document.getElementById('result-container');
+            const emptyState = document.getElementById('empty-state');
+            const beforeImage = document.getElementById('before-image');
+            const afterImage = document.getElementById('after-image');
+            const downloadOriginalBtn = document.getElementById('download-original');
+            const downloadEnhancedBtn = document.getElementById('download-enhanced');
+            const toggleOptionsBtn = document.getElementById('toggle-options');
+            const advancedOptions = document.getElementById('advanced-options');
+            const processingOverlay = document.getElementById('processing-overlay');
+            const progressBar = document.getElementById('progress-bar');
+            
+            // Settings
+            const settings = {
+                resolution: '512',
+                strength: '0.4',
+                hdr: '0',
+                steps: '20'
+            };
+            
+            // Current image data
+            let currentFile = null;
+            let enhancedImageData = null;
+            
+            // Event Listeners
+            uploadContainer.addEventListener('click', () => fileInput.click());
+            uploadContainer.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadContainer.classList.add('active');
+            });
+            uploadContainer.addEventListener('dragleave', () => {
+                uploadContainer.classList.remove('active');
+            });
+            uploadContainer.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadContainer.classList.remove('active');
+                if (e.dataTransfer.files.length) {
+                    handleFileSelect(e.dataTransfer.files[0]);
+                }
+            });
+            
+            fileInput.addEventListener('change', () => {
+                if (fileInput.files.length) {
+                    handleFileSelect(fileInput.files[0]);
+                }
+            });
+            
+            removeImageBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                resetUpload();
+            });
+            
+            processBtn.addEventListener('click', processImage);
+            
+            downloadOriginalBtn.addEventListener('click', downloadOriginal);
+            downloadEnhancedBtn.addEventListener('click', downloadEnhanced);
+            
+            toggleOptionsBtn.addEventListener('click', toggleAdvancedOptions);
+            
+            // Settings inputs
+            document.getElementById('resolution').addEventListener('change', (e) => {
+                settings.resolution = e.target.value;
+            });
+            
+            document.getElementById('strength').addEventListener('input', (e) => {
+                settings.strength = e.target.value;
+            });
+            
+            document.getElementById('hdr').addEventListener('input', (e) => {
+                settings.hdr = e.target.value;
+            });
+            
+            document.getElementById('steps').addEventListener('input', (e) => {
+                settings.steps = e.target.value;
+            });
+            
+            // Functions
+            function handleFileSelect(file) {
+                if (!file.type.match('image.*')) {
+                    alert('Please select an image file (JPG, PNG)');
+                    return;
+                }
+                
+                if (file.size > 10 * 1024 * 1024) {
+                    alert('File size exceeds 10MB limit');
+                    return;
+                }
+                
+                currentFile = file;
+                
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    imagePreview.src = e.target.result;
+                    previewContainer.classList.remove('hidden');
+                    uploadContainer.classList.add('hidden');
+                    processBtn.disabled = false;
+                };
+                reader.readAsDataURL(file);
+            }
+            
+            function resetUpload() {
+                fileInput.value = '';
+                currentFile = null;
+                previewContainer.classList.add('hidden');
+                uploadContainer.classList.remove('hidden');
+                processBtn.disabled = true;
+                resultContainer.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+            }
+            
+            function toggleAdvancedOptions() {
+                const isHidden = advancedOptions.classList.contains('hidden');
+                const icon = toggleOptionsBtn.querySelector('i');
+                
+                if (isHidden) {
+                    advancedOptions.classList.remove('hidden');
+                    icon.classList.add('rotate-180');
+                } else {
+                    advancedOptions.classList.add('hidden');
+                    icon.classList.remove('rotate-180');
+                }
+            }
+            
+            function processImage() {
+                if (!currentFile) return;
+                
+                // Show processing overlay
+                processingOverlay.classList.remove('hidden');
+                
+                // Simulate processing (in a real app, this would be an API call)
+                let progress = 0;
+                const interval = setInterval(() => {
+                    progress += Math.random() * 10;
+                    if (progress > 100) progress = 100;
+                    progressBar.style.width = `${progress}%`;
+                    
+                    if (progress === 100) {
+                        clearInterval(interval);
+                        setTimeout(() => {
+                            processingOverlay.classList.add('hidden');
+                            showResult();
+                        }, 500);
+                    }
+                }, 300);
+            }
+            
+            function showResult() {
+                // In a real app, you would receive the enhanced image from your API
+                // For demo purposes, we'll just use the original image with a filter
+                beforeImage.src = imagePreview.src;
+                
+                // Create a "fake" enhanced image by applying a filter to the original
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                const img = new Image();
+                
+                img.onload = function() {
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    ctx.filter = 'contrast(1.1) brightness(1.05) saturate(1.2)';
+                    ctx.drawImage(img, 0, 0);
+                    
+                    // Add some sharpening effect
+                    ctx.filter = 'none';
+                    ctx.globalCompositeOperation = 'overlay';
+                    ctx.drawImage(img, 0, 0, img.width, img.height);
+                    
+                    enhancedImageData = canvas.toDataURL('image/jpeg', 0.9);
+                    afterImage.src = enhancedImageData;
+                    
+                    // Initialize image slider
+                    initImageSlider();
+                    
+                    // Show result
+                    resultContainer.classList.remove('hidden');
+                    emptyState.classList.add('hidden');
+                };
+                
+                img.src = imagePreview.src;
+            }
+            
+            function initImageSlider() {
+                const sliderContainer = document.querySelector('.slider-container');
+                const sliderHandle = document.querySelector('.slider-handle');
+                const beforeImage = document.querySelector('.slider-before');
+                
+                let isDragging = false;
+                
+                sliderHandle.addEventListener('mousedown', () => {
+                    isDragging = true;
+                });
+                
+                document.addEventListener('mousemove', (e) => {
+                    if (!isDragging) return;
+                    
+                    const containerRect = sliderContainer.getBoundingClientRect();
+                    let x = e.clientX - containerRect.left;
+                    
+                    // Keep within bounds
+                    x = Math.max(0, Math.min(x, containerRect.width));
+                    
+                    const percent = (x / containerRect.width) * 100;
+                    
+                    beforeImage.style.width = `${percent}%`;
+                    sliderHandle.style.left = `${percent}%`;
+                });
+                
+                document.addEventListener('mouseup', () => {
+                    isDragging = false;
+                });
+                
+                // Touch support
+                sliderHandle.addEventListener('touchstart', () => {
+                    isDragging = true;
+                });
+                
+                document.addEventListener('touchmove', (e) => {
+                    if (!isDragging) return;
+                    
+                    const containerRect = sliderContainer.getBoundingClientRect();
+                    let x = e.touches[0].clientX - containerRect.left;
+                    
+                    // Keep within bounds
+                    x = Math.max(0, Math.min(x, containerRect.width));
+                    
+                    const percent = (x / containerRect.width) * 100;
+                    
+                    beforeImage.style.width = `${percent}%`;
+                    sliderHandle.style.left = `${percent}%`;
+                });
+                
+                document.addEventListener('touchend', () => {
+                    isDragging = false;
+                });
+            }
+            
+            function downloadOriginal() {
+                if (!currentFile) return;
+                
+                const a = document.createElement('a');
+                a.href = imagePreview.src;
+                a.download = `original_${currentFile.name}`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+            
+            function downloadEnhanced() {
+                if (!enhancedImageData) return;
+                
+                const a = document.createElement('a');
+                a.href = enhancedImageData;
+                a.download = `enhanced_${currentFile.name.replace(/\.[^/.]+$/, '')}.jpg`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+        });
+    </script>
+</body>
+</html>
